@@ -85,6 +85,8 @@ In Intune ("macOS app (PKG)" type): upload the pkg, paste the **postInstallScrip
 
 Tokens in the texts: `{name}`, `{version}`, `{apps}`, `{deferrals}`, `{deadline}`. An unknown token is **left visible** rather than replaced with nothing. The label under the countdown bar (`countdownText`, e.g. `"Démarrage automatique dans {remaining}"`) has its own token, `{remaining}`, re-rendered every second.
 
+The dialog shown before an `uninstall` has its own texts: `uninstallTitle`, `uninstallCloseAppsBody`, `uninstallFinalWarningBody`, `uninstallNoticeBody` (no application to close) and `uninstallCloseButton`. The built-in ones carry no `{version}`: the uninstallation removes whichever version is installed. A `repair` keeps the installation's texts, since it ends with the application installed again.
+
 #### The three deployment modes
 
 The mode is chosen **per deployment** (`--mode`, which overrides the manifest). What separates them is **visibility**, not power: all three end up installing.
