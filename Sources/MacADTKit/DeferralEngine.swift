@@ -62,6 +62,8 @@ public enum ExhaustionTrigger: String, Equatable, Sendable {
     case deadlineReached
     case deferralWindowElapsed
     case deferralsExhausted
+    /// A mode without a gate dialog: nobody can be asked, so nobody can defer.
+    case noOneToAsk
 }
 
 public struct PromptRequest: Equatable, Sendable {
@@ -185,14 +187,18 @@ public struct DeferralEngine: Sendable {
         switch manifest.mode {
         case .silent, .nonInteractive:
             // No gate dialog: there is no one to consult, and a deferral would make
-            // no sense since no one can request it. Both modes therefore close by
-            // force as soon as policy allows — `nonInteractive` showing progress and
-            // the completion message, `silent` showing nothing. Visibility separates
-            // them, not power: `DeploymentMode.presentsNotifications` decides.
-            if let trigger, policy.forceCloseWhenExhausted {
-                return .forceClose(apps: blocking, trigger: trigger)
-            }
-            return .retryLater(.silentModeBlocked)
+            // no sense since no one can request it. The deferral counter and the
+            // `deferralDays` window only move when a dialog is answered: waiting for
+            // them would postpone the close forever. Both modes therefore close by
+            // force right away — `nonInteractive` showing progress and the completion
+            // message, `silent` showing nothing. Visibility separates them, not power:
+            // `DeploymentMode.presentsNotifications` decides.
+            //
+            // Only the interactive mode lets anyone defer. `forceCloseWhenExhausted:
+            // false` alone forbids the close, the operator having ruled out any close
+            // without consent.
+            guard policy.forceCloseWhenExhausted else { return .retryLater(.silentModeBlocked) }
+            return .forceClose(apps: blocking, trigger: trigger ?? .noOneToAsk)
 
         case .interactive:
             guard context.hasConsoleUser else {

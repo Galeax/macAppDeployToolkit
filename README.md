@@ -99,7 +99,7 @@ The mode is chosen **per deployment** (`--mode`, which overrides the manifest). 
 
 With `showDialogWhenNotRunning` on (the default), `interactive` shows its gate — an install notice with the same deferral and countdown — even when no blocking application is running. Turn it off (`--show-when-not-running false`) and an `interactive` deployment installs straight away in that case. The other two modes never show a gate.
 
-The non-interactive modes respect the deferral window before closing: as long as neither `deadline`, nor `deferralDays`, nor `maxDeferrals` is reached, they return `64` and let Intune retry. To install without waiting, `allowDeferral: false`.
+The non-interactive modes close right away: only `interactive` lets anyone defer, so `maxDeferrals`, `deferralDays` and `deadline` do not hold them back. `forceCloseWhenExhausted: false` alone forbids the close: they then return `64` and let Intune retry.
 
 #### Application detection and closing
 

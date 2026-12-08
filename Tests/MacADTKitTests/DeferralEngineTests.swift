@@ -288,9 +288,42 @@ final class DeferralEngineTests: XCTestCase {
         XCTAssertEqual(decision, .forceClose(apps: [slack], trigger: .deferralsExhausted))
     }
 
-    func testSilentModeRetriesWhileWindowIsOpen() {
+    /// Seen under Intune: a silent deployment left Chrome open and retried forever,
+    /// since without a dialog no deferral is ever consumed and no window starts.
+    func testUnattendedModesForceCloseRightAway() {
+        for mode in [DeploymentMode.silent, .nonInteractive] {
+            let decision = engine.evaluate(
+                manifest: manifest(mode: mode), state: state(),
+                context: DeploymentContext(runningBlockingApps: [slack]), now: now)
+            XCTAssertEqual(decision, .forceClose(apps: [slack], trigger: .noOneToAsk),
+                           "mode \(mode.rawValue)")
+        }
+    }
+
+    /// `deferralDays` counts from the first dialog: a silent deployment never shows
+    /// one, so the window cannot hold the close back.
+    func testSilentModeIgnoresTheDeferralWindow() {
         let decision = engine.evaluate(
-            manifest: manifest(mode: .silent), state: state(),
+            manifest: manifest(mode: .silent, deferral: DeferralPolicy(deferralDays: 7)), state: state(),
+            context: DeploymentContext(runningBlockingApps: [slack]), now: now)
+        XCTAssertEqual(decision, .forceClose(apps: [slack], trigger: .noOneToAsk))
+    }
+
+    /// Only the interactive mode defers: a deadline still ahead does not hold a
+    /// silent close back.
+    func testSilentModeDoesNotWaitForAFutureDeadline() {
+        let deadline = now.addingTimeInterval(86_400)
+        let decision = engine.evaluate(
+            manifest: manifest(mode: .nonInteractive, deferral: DeferralPolicy(deadline: deadline)), state: state(),
+            context: DeploymentContext(runningBlockingApps: [slack]), now: now)
+        XCTAssertEqual(decision, .forceClose(apps: [slack], trigger: .noOneToAsk))
+    }
+
+    /// The operator forbade any close without consent: silence cannot override it.
+    func testSilentModeNeverClosesWhenForceCloseIsForbidden() {
+        let decision = engine.evaluate(
+            manifest: manifest(mode: .silent, deferral: DeferralPolicy(forceCloseWhenExhausted: false)),
+            state: state(deferralsUsed: 99),
             context: DeploymentContext(runningBlockingApps: [slack]), now: now)
         XCTAssertEqual(decision, .retryLater(.silentModeBlocked))
     }
@@ -316,15 +349,6 @@ final class DeferralEngineTests: XCTestCase {
         XCTAssertFalse(DeploymentMode.silent.presentsNotifications)
     }
 
-    /// A non-interactive mode does not close just anytime for all that: as long as
-    /// the deferral window is open, it retries. This is what lets a silent
-    /// deployment respect a `deadline` without anticipating it.
-    func testNonInteractiveRetriesWhileWindowIsOpen() {
-        let decision = engine.evaluate(
-            manifest: manifest(mode: .nonInteractive), state: state(),
-            context: DeploymentContext(runningBlockingApps: [slack]), now: now)
-        XCTAssertEqual(decision, .retryLater(.silentModeBlocked))
-    }
 
     // MARK: - Requirements
 
