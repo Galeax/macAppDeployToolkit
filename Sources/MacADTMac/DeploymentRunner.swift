@@ -368,6 +368,17 @@ public struct DeploymentRunner {
         var state = store.load(packageKey: manifest.packageKey)
         let now = Date()
 
+        // Already at the version of the manifest — updated by its own updater, for
+        // instance: nothing to install, and above all nothing to close. Without
+        // this, a user would see an up-to-date application killed and reinstalled.
+        // The success still leaves the install marker the consumer detects.
+        if options.command == .install,
+           let detection = manifest.detection, detection.expectedVersion != nil,
+           BundleInspector.isSatisfied(detection) {
+            logger.notice("\(manifest.displayName) \(manifest.version) already in place, nothing to install")
+            return finish(.success, manifest: manifest, state: &state, now: now)
+        }
+
         // When the manifest declares a payload, it is our wrapper that carries the
         // vendor's installer: it must be installed here, before hardening and
         // detection. Without a `payload` block, Intune has already installed the
@@ -718,6 +729,7 @@ public struct DeploymentRunner {
     ) -> ExitCode {
         if code.isSuccess && options.command.completesDeployment {
             state = engine.completeDeployment(state)
+            if !options.dryRun { updateInstallMarkers(manifest) }
         }
         state.lastOutcome = code.slug
         state.lastRunDate = now
@@ -729,6 +741,24 @@ public struct DeploymentRunner {
         let level: LogLevel = code.isSuccess ? .notice : (code.isTransientBlock ? .notice : .error)
         logger.log(level, "outcome: \(code.slug) (code \(code.rawValue))")
         return code
+    }
+
+    /// An installation leaves the marker of its version (see `InstallMarker`); an
+    /// uninstallation or a repair removes every marker of the application, the
+    /// repair's reinstallation by Intune leaving its own.
+    private func updateInstallMarkers(_ manifest: Manifest) {
+        switch options.command {
+        case .install, .post:
+            guard let marker = InstallMarker(packageKey: manifest.packageKey, version: manifest.version) else {
+                logger.info("no install marker for \(manifest.packageKey) \(manifest.version)")
+                return
+            }
+            InstallMarkerStore.write(marker, packageKey: manifest.packageKey, logger: logger)
+        case .uninstall, .repair:
+            InstallMarkerStore.removeAll(of: manifest.packageKey, logger: logger)
+        default:
+            break
+        }
     }
 }
 #endif
