@@ -67,6 +67,17 @@ public struct CommandLineOptions: Equatable, Sendable {
             case .pre, .post, .status, .reset, .version, .help: return nil
             }
         }
+
+        /// Does the success of this subcommand end the deployment, and with it the
+        /// deferrals it consumed?
+        ///
+        /// Not `pre`: Intune installs after it, and the deployment can still fail.
+        public var completesDeployment: Bool {
+            switch self {
+            case .post, .install, .uninstall, .repair: return true
+            case .pre, .status, .reset, .version, .help: return false
+            }
+        }
     }
 
     public var command: Command

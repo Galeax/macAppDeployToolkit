@@ -65,7 +65,7 @@ In Intune ("macOS app (PKG)" type): upload the pkg, paste the **postInstallScrip
 | `showDialogWhenNotRunning` | `true` | Show the gate even when no blocking app is running (an `interactive` install notice). **A default** — the deployment's `--show-when-not-running` wins |
 | `icon` | — | Dialog icon, passed to swiftDialog's `--icon`: a file path, an app bundle, an `SF=symbol`, a URL. Absent = no icon |
 | `blockingApps[]` | `[]` | `bundleIdentifier` and/or `executableName`, `displayName`. A plain string is accepted |
-| `deferral.maxDeferrals` | `3` | Number of deferrals |
+| `deferral.maxDeferrals` | `3` | Number of deferrals per deployment. A successful `install`, `post`, `uninstall` or `repair` gives them back, with a new `deferralDays` window: the next deployment of the same `packageKey` starts afresh |
 | `deferral.deferralDays` | — | Sliding window from the first prompt (`-DeferDays`) |
 | `deferral.deadline` | — | ISO 8601 cutoff date (`-DeferDeadline`) |
 | `deferral.countdownSeconds` | `300` | Dialog countdown, on install |

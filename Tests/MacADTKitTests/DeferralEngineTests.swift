@@ -398,4 +398,39 @@ final class DeferralEngineTests: XCTestCase {
         XCTAssertFalse(request.canDefer)
         XCTAssertTrue(request.isFinalWarning)
     }
+
+    // MARK: - End of a deployment
+
+    /// Seen on a device: three deferrals used on installations of Chrome left its
+    /// uninstallation, weeks later, with a final warning and no way to defer it.
+    func testUninstallationAfterACompletedInstallationCanBeDeferredAgain() {
+        let exhausted = state(deferralsUsed: 3, firstPrompt: now.addingTimeInterval(-30 * 86_400))
+        var uninstallation = manifest(deferral: DeferralPolicy(deferralDays: 7))
+        uninstallation.action = .uninstall
+
+        let decision = engine.evaluate(
+            manifest: uninstallation, state: engine.completeDeployment(exhausted),
+            context: DeploymentContext(runningBlockingApps: [slack]), now: now)
+
+        guard case .prompt(let request) = decision else {
+            return XCTFail("expected .prompt, got \(decision)")
+        }
+        XCTAssertTrue(request.canDefer, "neither the counter nor the old window may carry over")
+        XCTAssertEqual(request.deferralsRemaining, 3)
+        XCTAssertFalse(request.isFinalWarning)
+    }
+
+    /// Only the deferral campaign ends: what describes the device stays.
+    func testCompletingADeploymentKeepsWhatDescribesTheDevice() {
+        var current = engine.recordConsent(state(deferralsUsed: 2, firstPrompt: now), now: now)
+        current.installedVersion = "4.3.1"
+
+        let completed = engine.completeDeployment(current)
+
+        XCTAssertEqual(completed.deferralsUsed, 0)
+        XCTAssertNil(completed.firstPromptDate)
+        XCTAssertEqual(completed.installedVersion, "4.3.1")
+        XCTAssertEqual(completed.lastPromptDate, now)
+        XCTAssertEqual(completed.consentGrantedAt, now)
+    }
 }

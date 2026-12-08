@@ -300,6 +300,18 @@ public struct DeferralEngine: Sendable {
         return now.timeIntervalSince(granted) <= window
     }
 
+    /// Ends a deployment that succeeded: the next one, whether an update or an
+    /// uninstallation, starts with every deferral and a new `deferralDays` window.
+    ///
+    /// Without it, the deferrals used on one version were lost for every later
+    /// deployment of the same `packageKey`, until a manual `reset`.
+    public func completeDeployment(_ state: DeploymentState) -> DeploymentState {
+        var updated = state
+        updated.deferralsUsed = 0
+        updated.firstPromptDate = nil
+        return updated
+    }
+
     /// Consumes a deferral.
     public func recordDeferral(_ state: DeploymentState, now: Date) -> DeploymentState {
         var updated = markPrompted(state, now: now)

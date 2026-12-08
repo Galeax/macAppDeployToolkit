@@ -716,6 +716,9 @@ public struct DeploymentRunner {
         state: inout DeploymentState,
         now: Date
     ) -> ExitCode {
+        if code.isSuccess && options.command.completesDeployment {
+            state = engine.completeDeployment(state)
+        }
         state.lastOutcome = code.slug
         state.lastRunDate = now
         do {
