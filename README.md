@@ -65,7 +65,7 @@ In Intune ("macOS app (PKG)" type): upload the pkg, paste the **postInstallScrip
 | `showDialogWhenNotRunning` | `true` | Show the gate even when no blocking app is running (an `interactive` install notice). **A default** — the deployment's `--show-when-not-running` wins |
 | `icon` | — | Dialog icon, passed to swiftDialog's `--icon`: a file path, an app bundle, an `SF=symbol`, a URL. Absent = no icon |
 | `blockingApps[]` | `[]` | `bundleIdentifier` and/or `executableName`, `displayName`. A plain string is accepted |
-| `deferral.maxDeferrals` | `3` | Number of deferrals |
+| `deferral.maxDeferrals` | `3` | Number of deferrals per deployment. A successful `install`, `post`, `uninstall` or `repair` gives them back, with a new `deferralDays` window: the next deployment of the same `packageKey` starts afresh |
 | `deferral.deferralDays` | — | Sliding window from the first prompt (`-DeferDays`) |
 | `deferral.deadline` | — | ISO 8601 cutoff date (`-DeferDeadline`) |
 | `deferral.countdownSeconds` | `300` | Dialog countdown, on install |
@@ -85,6 +85,8 @@ In Intune ("macOS app (PKG)" type): upload the pkg, paste the **postInstallScrip
 
 Tokens in the texts: `{name}`, `{version}`, `{apps}`, `{deferrals}`, `{deadline}`. An unknown token is **left visible** rather than replaced with nothing. The label under the countdown bar (`countdownText`, e.g. `"Démarrage automatique dans {remaining}"`) has its own token, `{remaining}`, re-rendered every second.
 
+The dialog shown before an `uninstall` has its own texts: `uninstallTitle`, `uninstallCloseAppsBody`, `uninstallFinalWarningBody`, `uninstallNoticeBody` (no application to close) and `uninstallCloseButton`. The built-in ones carry no `{version}`: the uninstallation removes whichever version is installed. A `repair` keeps the installation's texts, since it ends with the application installed again.
+
 #### The three deployment modes
 
 The mode is chosen **per deployment** (`--mode`, which overrides the manifest). What separates them is **visibility**, not power: all three end up installing.
@@ -97,7 +99,7 @@ The mode is chosen **per deployment** (`--mode`, which overrides the manifest). 
 
 With `showDialogWhenNotRunning` on (the default), `interactive` shows its gate — an install notice with the same deferral and countdown — even when no blocking application is running. Turn it off (`--show-when-not-running false`) and an `interactive` deployment installs straight away in that case. The other two modes never show a gate.
 
-The non-interactive modes respect the deferral window before closing: as long as neither `deadline`, nor `deferralDays`, nor `maxDeferrals` is reached, they return `64` and let Intune retry. To install without waiting, `allowDeferral: false`.
+The non-interactive modes close right away: only `interactive` lets anyone defer, so `maxDeferrals`, `deferralDays` and `deadline` do not hold them back. `forceCloseWhenExhausted: false` alone forbids the close: they then return `64` and let Intune retry.
 
 #### Application detection and closing
 

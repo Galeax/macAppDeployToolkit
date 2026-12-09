@@ -433,6 +433,15 @@ public struct LocalizedStrings: Codable, Equatable, Sendable {
     /// the helper with the time left ("45 s", "4:05").
     public var countdownText: String
 
+    // The gate of an uninstallation. No `{version}` in them: an uninstallation
+    // removes whatever version is installed, and the manifest's version is the
+    // one of the package that carries it.
+    public var uninstallTitle: String
+    public var uninstallCloseAppsBody: String
+    public var uninstallFinalWarningBody: String
+    public var uninstallNoticeBody: String
+    public var uninstallCloseButton: String
+
     public init(
         title: String,
         closeAppsBody: String,
@@ -443,7 +452,12 @@ public struct LocalizedStrings: Codable, Equatable, Sendable {
         restartBody: String,
         completionBody: String = "L'installation de **{name}** est terminée.",
         installNoticeBody: String = "**{name}** {version} va être installé.",
-        countdownText: String = "Démarrage automatique dans {remaining}"
+        countdownText: String = "Démarrage automatique dans {remaining}",
+        uninstallTitle: String = "Software removal",
+        uninstallCloseAppsBody: String = "Uninstalling **{name}** requires closing:\n\n{apps}",
+        uninstallFinalWarningBody: String = "**{name}** must be uninstalled now:\n\n{apps}",
+        uninstallNoticeBody: String = "**{name}** will be uninstalled.",
+        uninstallCloseButton: String = "Close and uninstall"
     ) {
         self.title = title
         self.closeAppsBody = closeAppsBody
@@ -455,6 +469,30 @@ public struct LocalizedStrings: Codable, Equatable, Sendable {
         self.completionBody = completionBody
         self.installNoticeBody = installNoticeBody
         self.countdownText = countdownText
+        self.uninstallTitle = uninstallTitle
+        self.uninstallCloseAppsBody = uninstallCloseAppsBody
+        self.uninstallFinalWarningBody = uninstallFinalWarningBody
+        self.uninstallNoticeBody = uninstallNoticeBody
+        self.uninstallCloseButton = uninstallCloseButton
+    }
+
+    /// The texts of the gate shown before `action`.
+    ///
+    /// A repair keeps the installation's: it ends with the application installed
+    /// again, which is what the user is told about.
+    public func gate(for action: DeploymentAction) -> GateTexts {
+        switch action {
+        case .install, .repair:
+            return GateTexts(
+                title: title, closeAppsBody: closeAppsBody,
+                finalWarningBody: finalWarningBody, noticeBody: installNoticeBody,
+                closeButton: closeButton)
+        case .uninstall:
+            return GateTexts(
+                title: uninstallTitle, closeAppsBody: uninstallCloseAppsBody,
+                finalWarningBody: uninstallFinalWarningBody, noticeBody: uninstallNoticeBody,
+                closeButton: uninstallCloseButton)
+        }
     }
 
     /// Fallback values, as pure literals so they depend on no other static
@@ -469,11 +507,18 @@ public struct LocalizedStrings: Codable, Equatable, Sendable {
         restartBody: "**{name}** has been installed. A restart is required.",
         completionBody: "**{name}** has been installed.",
         installNoticeBody: "**{name}** {version} will be installed.",
-        countdownText: "Starts automatically in {remaining}")
+        countdownText: "Starts automatically in {remaining}",
+        uninstallTitle: "Software removal",
+        uninstallCloseAppsBody: "Uninstalling **{name}** requires closing:\n\n{apps}",
+        uninstallFinalWarningBody: "**{name}** must be uninstalled now:\n\n{apps}",
+        uninstallNoticeBody: "**{name}** will be uninstalled.",
+        uninstallCloseButton: "Close and uninstall")
 
     private enum CodingKeys: String, CodingKey {
         case title, closeAppsBody, deferButton, closeButton
         case finalWarningBody, progressTitle, restartBody, completionBody, installNoticeBody, countdownText
+        case uninstallTitle, uninstallCloseAppsBody, uninstallFinalWarningBody, uninstallNoticeBody
+        case uninstallCloseButton
     }
 
     /// Lenient decoding, each absent key falling back to the fallback.
@@ -494,7 +539,25 @@ public struct LocalizedStrings: Codable, Equatable, Sendable {
         completionBody = try c.decode(String.self, "completionBody") ?? base.completionBody
         installNoticeBody = try c.decode(String.self, "installNoticeBody") ?? base.installNoticeBody
         countdownText = try c.decode(String.self, "countdownText") ?? base.countdownText
+        uninstallTitle = try c.decode(String.self, "uninstallTitle") ?? base.uninstallTitle
+        uninstallCloseAppsBody = try c.decode(String.self, "uninstallCloseAppsBody")
+            ?? base.uninstallCloseAppsBody
+        uninstallFinalWarningBody = try c.decode(String.self, "uninstallFinalWarningBody")
+            ?? base.uninstallFinalWarningBody
+        uninstallNoticeBody = try c.decode(String.self, "uninstallNoticeBody") ?? base.uninstallNoticeBody
+        uninstallCloseButton = try c.decode(String.self, "uninstallCloseButton") ?? base.uninstallCloseButton
     }
+}
+
+/// The texts of the dialog shown before acting, picked for one action by
+/// `LocalizedStrings.gate(for:)`.
+public struct GateTexts: Equatable, Sendable {
+    public var title: String
+    public var closeAppsBody: String
+    public var finalWarningBody: String
+    /// Body when no application has to be closed.
+    public var noticeBody: String
+    public var closeButton: String
 }
 
 public struct Messages: Codable, Equatable, Sendable {
@@ -527,7 +590,12 @@ public struct Messages: Codable, Equatable, Sendable {
             restartBody: "L'installation de **{name}** est terminée. Un redémarrage est nécessaire.",
             completionBody: "**{name}** {version} est installé.",
             installNoticeBody: "**{name}** {version} va être installé.",
-            countdownText: "Démarrage automatique dans {remaining}"
+            countdownText: "Démarrage automatique dans {remaining}",
+            uninstallTitle: "Désinstallation logicielle",
+            uninstallCloseAppsBody: "La désinstallation de **{name}** nécessite la fermeture de :\n\n{apps}\n\nEnregistrez votre travail avant de continuer.",
+            uninstallFinalWarningBody: "**{name}** doit être désinstallé maintenant. Les applications suivantes vont être fermées :\n\n{apps}\n\nEnregistrez votre travail immédiatement.",
+            uninstallNoticeBody: "**{name}** va être désinstallé.",
+            uninstallCloseButton: "Fermer et désinstaller"
         ),
         "en": LocalizedStrings(
             title: "Software update",
@@ -539,7 +607,12 @@ public struct Messages: Codable, Equatable, Sendable {
             restartBody: "**{name}** has been installed. A restart is required.",
             completionBody: "**{name}** {version} has been installed.",
             installNoticeBody: "**{name}** {version} will be installed.",
-            countdownText: "Starts automatically in {remaining}"
+            countdownText: "Starts automatically in {remaining}",
+            uninstallTitle: "Software removal",
+            uninstallCloseAppsBody: "Uninstalling **{name}** requires closing:\n\n{apps}\n\nPlease save your work before continuing.",
+            uninstallFinalWarningBody: "**{name}** must be uninstalled now. The following applications will be closed:\n\n{apps}\n\nSave your work immediately.",
+            uninstallNoticeBody: "**{name}** will be uninstalled.",
+            uninstallCloseButton: "Close and uninstall"
         ),
     ]
 

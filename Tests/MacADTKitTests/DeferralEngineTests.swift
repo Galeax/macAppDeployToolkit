@@ -288,9 +288,42 @@ final class DeferralEngineTests: XCTestCase {
         XCTAssertEqual(decision, .forceClose(apps: [slack], trigger: .deferralsExhausted))
     }
 
-    func testSilentModeRetriesWhileWindowIsOpen() {
+    /// Seen under Intune: a silent deployment left Chrome open and retried forever,
+    /// since without a dialog no deferral is ever consumed and no window starts.
+    func testUnattendedModesForceCloseRightAway() {
+        for mode in [DeploymentMode.silent, .nonInteractive] {
+            let decision = engine.evaluate(
+                manifest: manifest(mode: mode), state: state(),
+                context: DeploymentContext(runningBlockingApps: [slack]), now: now)
+            XCTAssertEqual(decision, .forceClose(apps: [slack], trigger: .noOneToAsk),
+                           "mode \(mode.rawValue)")
+        }
+    }
+
+    /// `deferralDays` counts from the first dialog: a silent deployment never shows
+    /// one, so the window cannot hold the close back.
+    func testSilentModeIgnoresTheDeferralWindow() {
         let decision = engine.evaluate(
-            manifest: manifest(mode: .silent), state: state(),
+            manifest: manifest(mode: .silent, deferral: DeferralPolicy(deferralDays: 7)), state: state(),
+            context: DeploymentContext(runningBlockingApps: [slack]), now: now)
+        XCTAssertEqual(decision, .forceClose(apps: [slack], trigger: .noOneToAsk))
+    }
+
+    /// Only the interactive mode defers: a deadline still ahead does not hold a
+    /// silent close back.
+    func testSilentModeDoesNotWaitForAFutureDeadline() {
+        let deadline = now.addingTimeInterval(86_400)
+        let decision = engine.evaluate(
+            manifest: manifest(mode: .nonInteractive, deferral: DeferralPolicy(deadline: deadline)), state: state(),
+            context: DeploymentContext(runningBlockingApps: [slack]), now: now)
+        XCTAssertEqual(decision, .forceClose(apps: [slack], trigger: .noOneToAsk))
+    }
+
+    /// The operator forbade any close without consent: silence cannot override it.
+    func testSilentModeNeverClosesWhenForceCloseIsForbidden() {
+        let decision = engine.evaluate(
+            manifest: manifest(mode: .silent, deferral: DeferralPolicy(forceCloseWhenExhausted: false)),
+            state: state(deferralsUsed: 99),
             context: DeploymentContext(runningBlockingApps: [slack]), now: now)
         XCTAssertEqual(decision, .retryLater(.silentModeBlocked))
     }
@@ -316,15 +349,6 @@ final class DeferralEngineTests: XCTestCase {
         XCTAssertFalse(DeploymentMode.silent.presentsNotifications)
     }
 
-    /// A non-interactive mode does not close just anytime for all that: as long as
-    /// the deferral window is open, it retries. This is what lets a silent
-    /// deployment respect a `deadline` without anticipating it.
-    func testNonInteractiveRetriesWhileWindowIsOpen() {
-        let decision = engine.evaluate(
-            manifest: manifest(mode: .nonInteractive), state: state(),
-            context: DeploymentContext(runningBlockingApps: [slack]), now: now)
-        XCTAssertEqual(decision, .retryLater(.silentModeBlocked))
-    }
 
     // MARK: - Requirements
 
@@ -397,5 +421,40 @@ final class DeferralEngineTests: XCTestCase {
         }
         XCTAssertFalse(request.canDefer)
         XCTAssertTrue(request.isFinalWarning)
+    }
+
+    // MARK: - End of a deployment
+
+    /// Seen on a device: three deferrals used on installations of Chrome left its
+    /// uninstallation, weeks later, with a final warning and no way to defer it.
+    func testUninstallationAfterACompletedInstallationCanBeDeferredAgain() {
+        let exhausted = state(deferralsUsed: 3, firstPrompt: now.addingTimeInterval(-30 * 86_400))
+        var uninstallation = manifest(deferral: DeferralPolicy(deferralDays: 7))
+        uninstallation.action = .uninstall
+
+        let decision = engine.evaluate(
+            manifest: uninstallation, state: engine.completeDeployment(exhausted),
+            context: DeploymentContext(runningBlockingApps: [slack]), now: now)
+
+        guard case .prompt(let request) = decision else {
+            return XCTFail("expected .prompt, got \(decision)")
+        }
+        XCTAssertTrue(request.canDefer, "neither the counter nor the old window may carry over")
+        XCTAssertEqual(request.deferralsRemaining, 3)
+        XCTAssertFalse(request.isFinalWarning)
+    }
+
+    /// Only the deferral campaign ends: what describes the device stays.
+    func testCompletingADeploymentKeepsWhatDescribesTheDevice() {
+        var current = engine.recordConsent(state(deferralsUsed: 2, firstPrompt: now), now: now)
+        current.installedVersion = "4.3.1"
+
+        let completed = engine.completeDeployment(current)
+
+        XCTAssertEqual(completed.deferralsUsed, 0)
+        XCTAssertNil(completed.firstPromptDate)
+        XCTAssertEqual(completed.installedVersion, "4.3.1")
+        XCTAssertEqual(completed.lastPromptDate, now)
+        XCTAssertEqual(completed.consentGrantedAt, now)
     }
 }

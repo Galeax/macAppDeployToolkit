@@ -146,6 +146,95 @@ final class DialogSpecTests: XCTestCase {
                        "no app list in an install notice")
     }
 
+    // MARK: - Uninstallation
+
+    private func manifest(action: DeploymentAction) -> Manifest {
+        Manifest(packageKey: "slack", displayName: "Slack", version: "4.36.140", action: action)
+    }
+
+    private func notice() -> PromptRequest {
+        PromptRequest(
+            apps: [], canDefer: false, deferralsRemaining: 0,
+            deadline: nil, countdownSeconds: 60, persistIntervalSeconds: nil,
+            maxDialogSeconds: 1_200, isFinalWarning: false, closesOnTimeout: true)
+    }
+
+    /// The installation's gate before an uninstallation announced the opposite of
+    /// what was about to happen.
+    func testUninstallDialogAnnouncesTheUninstallation() {
+        let spec = DialogSpec.closeApps(
+            manifest: manifest(action: .uninstall), request: request(canDefer: true, isFinal: false),
+            languageCode: "fr", timeZone: utc)
+
+        XCTAssertEqual(spec.title, "Désinstallation logicielle")
+        XCTAssertTrue(spec.message.hasPrefix("La désinstallation de **Slack** nécessite la fermeture de"))
+        XCTAssertTrue(spec.message.contains("- Slack\n- Microsoft Teams"))
+        XCTAssertEqual(spec.button1, "Fermer et désinstaller")
+        XCTAssertEqual(spec.button2, "Reporter (2 restants)", "deferring stays possible")
+    }
+
+    func testUninstallFinalWarningAnnouncesTheUninstallation() {
+        let spec = DialogSpec.closeApps(
+            manifest: manifest(action: .uninstall),
+            request: request(canDefer: false, isFinal: true, remaining: 0, closesOnTimeout: true),
+            languageCode: "fr", timeZone: utc)
+
+        XCTAssertTrue(spec.message.hasPrefix("**Slack** doit être désinstallé maintenant."))
+        XCTAssertEqual(spec.button1, "Fermer et désinstaller")
+        XCTAssertNil(spec.button2)
+        XCTAssertTrue(spec.isBlocking)
+    }
+
+    /// The manifest's version is the one of the package carrying the uninstallation,
+    /// not of what it removes: naming it would announce a version that is not there.
+    func testUninstallNoticeNamesNoVersion() {
+        for language in ["fr", "en"] {
+            let spec = DialogSpec.closeApps(
+                manifest: manifest(action: .uninstall), request: notice(),
+                languageCode: language, timeZone: utc)
+
+            XCTAssertFalse(spec.message.contains("4.36.140"), language)
+        }
+        let french = DialogSpec.closeApps(
+            manifest: manifest(action: .uninstall), request: notice(), languageCode: "fr", timeZone: utc)
+        XCTAssertEqual(french.message, "**Slack** va être désinstallé.")
+    }
+
+    func testEnglishUninstallDialog() {
+        let spec = DialogSpec.closeApps(
+            manifest: manifest(action: .uninstall), request: request(canDefer: true, isFinal: false),
+            languageCode: "en", timeZone: utc)
+
+        XCTAssertEqual(spec.title, "Software removal")
+        XCTAssertTrue(spec.message.hasPrefix("Uninstalling **Slack** requires closing:"))
+        XCTAssertEqual(spec.button1, "Close and uninstall")
+    }
+
+    /// A repair ends with the application installed again: the user is told about
+    /// the installation.
+    func testRepairKeepsTheInstallationTexts() {
+        let spec = DialogSpec.closeApps(
+            manifest: manifest(action: .repair), request: notice(), languageCode: "fr", timeZone: utc)
+
+        XCTAssertEqual(spec.title, "Mise à jour logicielle")
+        XCTAssertEqual(spec.message, "**Slack** 4.36.140 va être installé.")
+        XCTAssertEqual(spec.button1, "Fermer et installer")
+    }
+
+    /// The command line, not the manifest file, says what is done: `uninstall` on a
+    /// manifest written for an installation must still show the uninstallation.
+    func testUninstallCommandOnAnInstallManifestShowsTheUninstallation() throws {
+        let options = try CommandLineOptions.parse(["uninstall", "--manifest", "/m.json"])
+        let installManifest = Manifest(
+            packageKey: "slack", displayName: "Slack", version: "4.36.140",
+            uninstall: UninstallSpec(paths: ["/Applications/Slack.app"]))
+        let applied = try installManifest.applying(options)
+
+        let spec = DialogSpec.closeApps(
+            manifest: applied, request: notice(), languageCode: "fr", timeZone: utc)
+        XCTAssertEqual(spec.title, "Désinstallation logicielle")
+    }
+
     func testExhaustedWithoutForceCloseHasNeitherDeferNorTimer() {
         let spec = DialogSpec.closeApps(
             manifest: manifest(), request: request(canDefer: false, isFinal: false, remaining: 0),
@@ -428,6 +517,17 @@ final class DialogSpecTests: XCTestCase {
             XCTAssertFalse(strings.completionBody.isEmpty, "completionBody missing for \(code)")
             XCTAssertFalse(strings.progressTitle.isEmpty, "progressTitle missing for \(code)")
             XCTAssertFalse(strings.restartBody.isEmpty, "restartBody missing for \(code)")
+            let uninstall = strings.gate(for: .uninstall)
+            for (name, text) in [
+                ("uninstallTitle", uninstall.title),
+                ("uninstallCloseAppsBody", uninstall.closeAppsBody),
+                ("uninstallFinalWarningBody", uninstall.finalWarningBody),
+                ("uninstallNoticeBody", uninstall.noticeBody),
+                ("uninstallCloseButton", uninstall.closeButton),
+            ] {
+                XCTAssertFalse(text.isEmpty, "\(name) missing for \(code)")
+                XCTAssertFalse(text.contains("{version}"), "\(name) names a version for \(code)")
+            }
         }
     }
 

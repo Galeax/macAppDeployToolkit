@@ -305,24 +305,25 @@ public struct DialogSpec: Codable, Equatable, Sendable {
         iconPath: String? = nil
     ) -> DialogSpec {
         let strings = manifest.messages.resolve(for: languageCode)
+        let texts = strings.gate(for: manifest.action)
         let values = Template.values(
             manifest: manifest, request: request,
             languageCode: languageCode, timeZone: timeZone)
 
         // With no application to close (the "show when not running" notice), the
         // close/final-warning copy — which lists `{apps}` — would be empty and
-        // misleading, so a dedicated install-notice body is used instead.
+        // misleading, so a dedicated notice body is used instead.
         let body: String
         if request.apps.isEmpty {
-            body = strings.installNoticeBody
+            body = texts.noticeBody
         } else {
-            body = request.isFinalWarning ? strings.finalWarningBody : strings.closeAppsBody
+            body = request.isFinalWarning ? texts.finalWarningBody : texts.closeAppsBody
         }
 
         return DialogSpec(
-            title: Template.render(strings.title, values: values),
+            title: Template.render(texts.title, values: values),
             message: Template.render(body, values: values),
-            button1: Template.render(strings.closeButton, values: values),
+            button1: Template.render(texts.closeButton, values: values),
             button2: request.canDefer
                 ? Template.render(strings.deferButton, values: values)
                 : nil,

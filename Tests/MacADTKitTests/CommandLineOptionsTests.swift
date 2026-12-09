@@ -175,4 +175,11 @@ final class CommandLineOptionsTests: XCTestCase {
         XCTAssertNil(CommandLineOptions.Command.post.impliedAction)
         XCTAssertNil(CommandLineOptions.Command.status.impliedAction)
     }
+
+    /// `pre` only clears the way: Intune installs after it, and that installation
+    /// can still fail, so the deferrals are not given back yet.
+    func testOnlyTheLastStepOfADeploymentCompletesIt() {
+        let completing = CommandLineOptions.Command.allCases.filter(\.completesDeployment)
+        XCTAssertEqual(Set(completing), [.post, .install, .uninstall, .repair])
+    }
 }
